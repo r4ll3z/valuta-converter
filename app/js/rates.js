@@ -123,9 +123,10 @@ export function pairRate(from, to, rates) {
 
 // ---------- Ввод суммы ----------
 
-// Приводит строку из поля ввода к допустимому виду: только цифры и одна
-// десятичная запятая, не больше 12 цифр в целой и 8 в дробной части.
-export function sanitizeAmountInput(raw) {
+// Приводит строку из поля ввода к допустимому виду: только цифры и один
+// десятичный разделитель (decimal: ',' для русского, '.' для английского),
+// не больше 12 цифр в целой и 8 в дробной части.
+export function sanitizeAmountInput(raw, decimal = ',') {
   let s = String(raw ?? '').replace(/[\s  ]/g, '');
   s = s.replace(/[^\d.,]/g, '');
 
@@ -147,38 +148,44 @@ export function sanitizeAmountInput(raw) {
     s = /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replaceAll('.', '') : s;
     if (s.includes('.')) keepFirst('.');
   }
-  s = s.replace('.', ',');
-  if (s.startsWith(',')) s = '0' + s;
 
-  let [int, frac] = s.split(',');
+  // Оставляем единственный разделитель и приводим его к десятичному символу языка.
+  const sep = s.includes(',') ? ',' : (s.includes('.') ? '.' : '');
+  if (sep) {
+    const i = s.indexOf(sep);
+    s = s.slice(0, i) + '\u0001' + s.slice(i + 1);
+  }
+  s = s.replaceAll('.', '').replaceAll(',', '').replace('\u0001', decimal);
+  if (s.startsWith(decimal)) s = '0' + s;
+
+  let [int, frac] = s.split(decimal);
   int = int.replace(/^0+(?=\d)/, '');
   if (int.length > MAX_INT_DIGITS) int = int.slice(0, MAX_INT_DIGITS);
-  const out = frac === undefined ? int : int + ',' + frac.slice(0, MAX_FRAC_DIGITS);
-  return out;
+  return frac === undefined ? int : int + decimal + frac.slice(0, MAX_FRAC_DIGITS);
 }
 
 // Убирает хвостовой разделитель и лишние нули (вызывается при потере фокуса).
-export function tidyAmount(value) {
+export function tidyAmount(value, decimal = ',') {
   let s = String(value ?? '').trim();
   if (!s) return '';
-  s = s.replace(/,+$/, '');
-  if (s.startsWith(',')) s = '0' + s;
-  const [int, frac] = s.split(',');
+  while (s.endsWith(decimal)) s = s.slice(0, -decimal.length);
+  if (s.startsWith(decimal)) s = '0' + s;
+  const [int, frac] = s.split(decimal);
   const cleanInt = (int || '0').replace(/^0+(?=\d)/, '') || '0';
   const cleanFrac = frac === undefined ? undefined : frac.replace(/0+$/, '');
-  return cleanFrac ? `${cleanInt},${cleanFrac}` : cleanInt;
+  return cleanFrac ? cleanInt + decimal + cleanFrac : cleanInt;
 }
 
 // Возвращает { value } для числа, { value: null, empty: true } для пустой
-// строки или { value: null, error } для некорректного ввода.
-export function parseAmount(raw) {
+// строки или { value: null, error: 'invalid' | 'overflow' } для некорректного ввода.
+export function parseAmount(raw, decimal = ',') {
   const trimmed = String(raw ?? '').trim();
   if (!trimmed) return { value: null, empty: true };
-  const norm = tidyAmount(sanitizeAmountInput(trimmed));
-  if (!/^\d+(,\d+)?$/.test(norm)) return { value: null, error: 'Некорректная сумма' };
-  const value = Number(norm.replace(',', '.'));
-  if (!Number.isFinite(value)) return { value: null, error: 'Слишком большая сумма' };
-  if (value >= 1e12) return { value: null, error: 'Слишком большая сумма' };
+  const norm = tidyAmount(sanitizeAmountInput(trimmed, decimal), decimal);
+  const valid = decimal === '.' ? /^\d+(\.\d+)?$/.test(norm) : /^\d+(,\d+)?$/.test(norm);
+  if (!valid) return { value: null, error: 'invalid' };
+  const value = Number(decimal === '.' ? norm : norm.replace(',', '.'));
+  if (!Number.isFinite(value) || value >= 1e12) return { value: null, error: 'overflow' };
   return { value };
 }
 

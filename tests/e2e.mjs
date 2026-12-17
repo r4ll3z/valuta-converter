@@ -858,6 +858,207 @@ console.log('\n[7] Установка PWA: manifest, иконки, метрик�
 }
 
 // =====================================================================
+console.log('\n[8] Языки интерфейса: русский и английский');
+// =====================================================================
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US', colorScheme: 'light' });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new globalThis.URL(URL).origin });
+  const page = await ctx.newPage();
+  const errors = watch(page);
+  const noCyrillic = async () => assert.equal(/[А-Яа-яЁё]/.test(await page.locator('body').innerText()), false, 'в английском интерфейсе не должно быть кириллицы');
+
+  await step('en-US браузер: английский по умолчанию, все статические и динамические тексты, формат чисел', async () => {
+    await page.goto(URL);
+    await waitReady(page);
+    const cache = await getCache(page);
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+    assert.equal(await page.title(), 'Valuta — currency converter');
+    assert.equal(await text(page, 'label[for="amount"]'), 'You give');
+    assert.equal(await text(page, '#toLabel'), 'You get');
+    assert.equal(await text(page, '#clearBtn'), 'Clear');
+    assert.equal(await text(page, '.quick-label'), 'Amount');
+    assert.equal(await text(page, '#tabPairs'), 'Pairs');
+    assert.ok((await plain(await text(page, '#tabHistory'))).startsWith('History'));
+    assert.ok((await text(page, '#favPairsEmpty')).startsWith('Tap the star'));
+    assert.ok((await text(page, '.footer-note')).startsWith('Rates are for reference only'));
+    assert.equal(await page.locator('.watermark').getAttribute('title'), 'Author: r4ll3z');
+    assert.equal(await text(page, '#fromName'), 'US Dollar');
+    assert.equal(await text(page, '#toName'), 'Uzbekistani Som');
+    assert.equal(await text(page, '#fromHint'), 'US Dollar');
+    assert.equal(await text(page, '#toHint'), 'Uzbekistani Som');
+    assert.equal(await page.locator('#fromBtn').getAttribute('aria-label'), 'Source currency: US Dollar, USD. Change');
+    assert.equal(await page.locator('#toBtn').getAttribute('aria-label'), 'Target currency: Uzbekistani Som, UZS. Change');
+    assert.equal(await page.locator('#swapBtn').getAttribute('aria-label'), 'Swap currencies');
+    assert.equal(await page.locator('#swapBtn').getAttribute('title'), 'Swap currencies (Alt+S)');
+    assert.equal(await page.locator('#refreshBtn').getAttribute('aria-label'), 'Refresh rates');
+    assert.equal(await page.locator('#refreshBtn').getAttribute('title'), 'Refresh rates (Alt+R)');
+    assert.equal(await page.locator('#copyBtn').getAttribute('title'), 'Copy result');
+    assert.equal(await page.locator('#themeBtn').getAttribute('aria-label'), 'Switch to dark theme');
+    assert.equal(await page.locator('.lang-btn[data-lang="en"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('.lang-btn[data-lang="ru"]').getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.locator('.lang-btn[data-lang="en"]').evaluate((b) => b.classList.contains('is-active')), true);
+
+    const expected = plain(formatResult(convert(100, 'USD', 'UZS', cache.rates), 'en-US'));
+    assert.equal(expected, '1,224,316.46');
+    assert.equal(await text(page, '#result'), expected);
+    assert.equal(await text(page, '#rateLine'), `1 USD = ${formatRate(pairRate('USD', 'UZS', cache.rates), 'en-US')} UZS`);
+    assert.equal(await text(page, '#rateLine'), '1 USD = 12,243.16 UZS');
+    assert.equal(await text(page, '#updatedAt'), `Updated: ${formatDateTime(cache.fetchedAt, 'en-US')}`);
+    assert.equal(await text(page, '#statusSource'),
+      `Rates: ECB (Frankfurter) as of ${formatRateDate(cache.date, 'en-US')} · open.er-api.com as of ${formatRateDate(cache.supplementDate, 'en-US')}`);
+    assert.equal(await page.locator('#banner').evaluate((b) => b.hidden), true);
+    assert.equal(await page.locator('.lang-btn[data-lang="en"]').isVisible(), true);
+    await noCyrillic();
+  });
+
+  await step('английский ввод и история: точка как разделитель, запятая как группировка', async () => {
+    const cache = await getCache(page);
+    const input = page.locator('#amount');
+    await input.fill('');
+    await input.pressSequentially('1234.56', { delay: 25 });
+    assert.equal(await input.inputValue(), '1234.56');
+    assert.equal(await text(page, '#result'), plain(formatResult(convert(1234.56, 'USD', 'UZS', cache.rates), 'en-US')));
+    await input.fill('12,5');
+    assert.equal(await input.inputValue(), '12.5');
+    assert.equal(await text(page, '#result'), plain(formatResult(convert(12.5, 'USD', 'UZS', cache.rates), 'en-US')));
+    await input.fill('1,234.56');
+    assert.equal(await input.inputValue(), '1234.56');
+    await input.fill('12,');
+    assert.equal(await input.inputValue(), '12.');
+    await input.blur();
+    assert.equal(await input.inputValue(), '12');
+    await page.locator('.quick .chip[data-amount="1000"]').click();
+    assert.equal(await input.inputValue(), '1000');
+    await page.waitForTimeout(1650);
+    const hist = await getHistory(page);
+    assert.equal(hist[0].a, 1000);
+    await page.click('#tabHistory');
+    const mainText = await page.locator('#historyList .history-item .h-main').first().textContent();
+    assert.ok(mainText.includes('1,000 USD → '), mainText);
+    const timeText = await page.locator('#historyList .history-item .h-time').first().textContent();
+    assert.match(timeText, /^today, \d{2}:\d{2}$/);
+    assert.equal(await page.locator('#clearHistory').textContent(), 'Clear');
+    await page.click('#tabPairs');
+  });
+
+  await step('выбор валюты на английском: поиск по русским и английским названиям, звёздочки, подписи', async () => {
+    const cache = await getCache(page);
+    await page.click('#fromBtn');
+    await page.waitForFunction(() => document.getElementById('picker').open);
+    assert.equal(await text(page, '#pickerTitle'), 'Choose a currency');
+    assert.equal(await page.locator('#pickerClose').getAttribute('aria-label'), 'Close');
+    assert.equal(await page.locator('#pickerSearch').getAttribute('placeholder'), 'Search by code or name');
+    assert.equal(await page.locator('#pickerSearch').getAttribute('aria-label'), 'Search currency');
+    assert.deepEqual(await page.locator('#pickerList .picker-group-title:visible').allTextContents(), ['Favourites', 'All currencies']);
+    const favCodes = await page.locator('#pickerList .cur-row:not([hidden])').evaluateAll((rows) => rows.slice(0, 4).map((r) => r.dataset.code));
+    assert.deepEqual(favCodes, ['EUR', 'RUB', 'USD', 'UZS']);
+    assert.equal(await text(page, '#pickerList .cur-row[data-code="USD"] .cur-pick-name'), 'US Dollar');
+    assert.equal(await text(page, '#pickerList .cur-row[data-code="EUR"] .cur-pick-name'), 'Euro');
+    assert.equal(await text(page, '#pickerList .cur-row[data-code="RUB"] .cur-pick-name'), 'Russian Ruble');
+    assert.equal(await page.locator('.cur-star[data-star="EUR"]').getAttribute('aria-label'), 'Remove Euro from favourite currencies');
+    assert.equal(await page.locator('.cur-star[data-star="EUR"]').getAttribute('title'), 'Remove from favourites');
+    const visibleCodes = () => page.locator('#pickerList .cur-row:not([hidden])').evaluateAll((rows) => rows.map((r) => r.dataset.code));
+    await page.fill('#pickerSearch', 'евро');
+    assert.deepEqual(await visibleCodes(), ['EUR'], 'поиск по русскому названию работает и в английском интерфейсе');
+    assert.equal(await page.locator('#pickerEmpty').evaluate((p) => p.hidden), true);
+    await page.fill('#pickerSearch', 'франк');
+    assert.deepEqual(await visibleCodes(), ['CHF']);
+    await page.fill('#pickerSearch', 'zzzz');
+    assert.deepEqual(await visibleCodes(), []);
+    assert.equal(await page.locator('#pickerEmpty').evaluate((p) => p.hidden), false);
+    assert.equal(await text(page, '#pickerEmpty'), 'Nothing found. Try another query.');
+    await page.locator('#searchClear').click();
+    assert.equal((await visibleCodes()).length, CURRENCIES.length);
+    await page.locator('.cur-star[data-star="EUR"]').click();
+    assert.equal(await page.locator('.cur-star[data-star="EUR"]').getAttribute('aria-label'), 'Add Euro to favourite currencies');
+    assert.equal(await page.locator('.cur-star[data-star="EUR"]').getAttribute('title'), 'Add to favourites');
+    await page.locator('.cur-star[data-star="EUR"]').click();
+    await page.fill('#pickerSearch', 'euro');
+    await page.locator('.cur-pick[data-pick="EUR"]').click();
+    await page.waitForFunction(() => !document.getElementById('picker').open);
+    await page.locator('.quick .chip[data-amount="1000"]').click();
+    assert.equal(await text(page, '#fromName'), 'Euro');
+    assert.equal(await page.locator('#fromBtn').getAttribute('aria-label'), 'Source currency: Euro, EUR. Change');
+    assert.equal(await page.locator('.pair-chip[data-f="EUR"][data-t="UZS"]').getAttribute('aria-label'), 'Pair Euro — Uzbekistani Som');
+    assert.equal(await text(page, '#result'), plain(formatResult(convert(1000, 'EUR', 'UZS', cache.rates), 'en-US')));
+    await page.fill('#amount', '12.5');
+    await noCyrillic();
+  });
+
+  await step('переключение на русский: тексты, названия валют, разделитель в поле и формат чисел', async () => {
+    const cache = await getCache(page);
+    await page.click('.lang-btn[data-lang="ru"]');
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'ru');
+    assert.equal(await page.title(), 'Valuta — конвертер валют');
+    assert.equal(await page.locator('#amount').inputValue(), '12,5', 'точка превращается в запятую без потери числа');
+    assert.equal(await text(page, 'label[for="amount"]'), 'Отдаю');
+    assert.equal(await text(page, '#toLabel'), 'Получаю');
+    assert.equal(await text(page, '#fromName'), 'Евро');
+    assert.equal(await text(page, '#toName'), 'Узбекский сум');
+    assert.equal(await text(page, '.quick-label'), 'Сумма');
+    assert.equal(await plain(await text(page, '#tabPairs')), 'Пары');
+    assert.ok((await plain(await text(page, '#tabHistory'))).startsWith('История'));
+    assert.ok((await text(page, '.footer-note')).startsWith('Курсы носят справочный характер'));
+    assert.equal(await page.locator('#themeBtn').getAttribute('aria-label'), 'Включить тёмную тему');
+    assert.equal(await page.locator('#refreshBtn').getAttribute('aria-label'), 'Обновить курсы');
+    assert.equal(await page.locator('.lang-btn[data-lang="ru"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('.lang-btn[data-lang="en"]').getAttribute('aria-pressed'), 'false');
+    assert.equal(await plain(await text(page, '#result')), expectedResult(cache, 12.5, 'EUR', 'UZS'));
+    assert.equal(await plain(await text(page, '#rateLine')), expectedRate(cache, 'EUR', 'UZS'));
+    assert.ok((await text(page, '#updatedAt')).startsWith('Обновлено: '));
+    assert.ok((await text(page, '#statusSource')).includes('ЕЦБ (Frankfurter) на'));
+    assert.ok((await page.locator('#fromBtn').getAttribute('aria-label')).startsWith('Исходная валюта: Евро, EUR'));
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('valuta.settings.v1') || 'null')?.lang === 'ru');
+    await page.click('#favPairBtn');
+    assert.equal(await page.locator('#favPairBtn').getAttribute('aria-label'), 'Убрать пару EUR → UZS из избранного');
+    assert.equal(await text(page, '#toast'), 'Пара добавлена в избранное');
+    await page.click('#favPairBtn');
+    assert.equal(await text(page, '#toast'), 'Пара удалена из избранного');
+    await page.waitForTimeout(250);
+    await page.reload();
+    await waitReady(page);
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'ru');
+    assert.equal(await text(page, '#fromName'), 'Евро');
+    assert.equal(await page.locator('#amount').inputValue(), '12,5');
+  });
+
+  await step('выбор языка сохраняется; обратное переключение на EN и мобильная шапка', async () => {
+    const cache = await getCache(page);
+    await page.click('.lang-btn[data-lang="en"]');
+    assert.equal(await page.locator('#amount').inputValue(), '12.5');
+    assert.equal(await text(page, '#fromName'), 'Euro');
+    assert.equal(await text(page, '#result'), plain(formatResult(convert(12.5, 'EUR', 'UZS', cache.rates), 'en-US')));
+    await page.click('#themeBtn');
+    assert.equal(await page.locator('#themeBtn').getAttribute('aria-label'), 'Switch to light theme');
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('valuta.settings.v1') || 'null')?.lang === 'en');
+    await page.reload();
+    await waitReady(page);
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    assert.equal(await page.locator('#themeBtn').getAttribute('aria-label'), 'Switch to light theme');
+    assert.equal(await text(page, '#fromName'), 'Euro');
+    assert.equal(await page.locator('#amount').inputValue(), '12.5');
+    for (const [w, h] of [[360, 780], [320, 640], [740, 360]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(80);
+      const m = await page.evaluate(() => {
+        const sw = document.querySelector('.lang-switch').getBoundingClientRect();
+        return { overflow: document.documentElement.scrollWidth <= innerWidth, left: sw.left, right: sw.right, top: sw.top, bottom: sw.bottom, w: innerWidth, h: innerHeight };
+      });
+      assert.equal(m.overflow, true, `горизонтальная прокрутка при ${w}x${h}`);
+      assert.ok(m.left >= 0 && m.right <= m.w && m.top >= 0 && m.bottom <= m.h, `переключатель языка вне экрана при ${w}x${h}: ${JSON.stringify(m)}`);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.locator('.lang-btn[data-lang="en"]').click();
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+    assert.deepEqual(errors, [], 'ошибок JS нет');
+  });
+
+  console.log('  [8] ошибок в консоли:', errors.length ? errors : 'нет');
+  await ctx.close();
+}
+
+// =====================================================================
 console.log(`\nИтого: ${passed} проверок пройдено, ${failures.length} провалено.`);
 if (failures.length) {
   for (const f of failures) console.log(`\nFAILED: ${f.name}\n${f.err.stack || f.err}`);

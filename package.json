@@ -1,6 +1,6 @@
 {
   "name": "valuta",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "Valuta — лёгкий конвертер валют (PWA, Windows, Android)",
   "type": "module",

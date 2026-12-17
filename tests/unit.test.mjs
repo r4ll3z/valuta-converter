@@ -13,6 +13,7 @@ import {
   resultFractionDigits, formatMoney, formatResult, formatRate, toPlainNumber,
   formatDateTime, formatRateDate, formatAge, formatHistoryTime,
 } from '../app/js/format.js';
+import { LANGS, detectLang, isLang, translate, localeOf, dictKeys } from '../app/js/i18n.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const plain = (s) => s.replace(/[  ]/g, ' ');
@@ -294,4 +295,105 @@ test('fetchRates: оба источника, частичный сбой и по
   await assert.rejects(fetchRates({
     fetchImpl: async (url) => okJson(url === API.frankfurter ? { base: 'USD', date: '2026-12-16', rates: {} } : { result: 'error' })(),
   }));
+});
+
+// ---------- Локализация (RU / EN) ----------
+
+test('i18n: одинаковый набор ключей и подстановок в ru и en, нет пустых строк', () => {
+  assert.deepEqual([...LANGS].sort(), ['en', 'ru']);
+  const ru = dictKeys('ru').sort();
+  const en = dictKeys('en').sort();
+  assert.deepEqual(en, ru, 'наборы ключей должны совпадать');
+  const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+  for (const key of ru) {
+    const r = translate('ru', key);
+    const e = translate('en', key);
+    assert.ok(r.trim().length > 0 && e.trim().length > 0, `пустой перевод ${key}`);
+    assert.equal(vars(e), vars(r), `подстановки не совпадают для ${key}`);
+    assert.notEqual(r, e, `перевод не должен совпадать с оригиналом: ${key}`);
+  }
+  assert.equal(translate('ru', 'favpair.added'), 'Пара добавлена в избранное');
+  assert.equal(translate('en', 'favpair.added'), 'Pair added to favourites');
+  assert.equal(translate('en', 'copy.done', { text: '1,234.56' }), 'Copied: 1,234.56');
+  assert.equal(translate('ru', 'banner.missing', { n: 4 }), 'Часть курсов временно недоступна (4 валют). Попробуйте обновить позже.');
+  assert.equal(translate('de', 'clear'), 'Очистить', 'неизвестный язык откатывается на ru');
+  assert.equal(translate('en', 'no.such.key'), 'no.such.key');
+});
+
+test('i18n: определение языка и локаль', () => {
+  assert.equal(detectLang('ru-RU'), 'ru');
+  assert.equal(detectLang('ru'), 'ru');
+  assert.equal(detectLang('en-US'), 'en');
+  assert.equal(detectLang('de-DE'), 'en');
+  assert.equal(detectLang(''), 'en');
+  assert.equal(isLang('ru'), true);
+  assert.equal(isLang('en'), true);
+  assert.equal(isLang('fr'), false);
+  assert.equal(localeOf('ru'), 'ru-RU');
+  assert.equal(localeOf('en'), 'en-US');
+});
+
+test('английское форматирование чисел, курсов, дат и возраста', () => {
+  assert.equal(formatResult(1224316.4617, 'en-US'), '1,224,316.46');
+  assert.equal(formatResult(0, 'en-US'), '0.00');
+  assert.equal(formatResult(0.9342, 'en-US'), '0.9342');
+  assert.equal(formatResult(0.0057, 'en-US'), '0.0057');
+  assert.equal(formatResult(0.000123, 'en-US'), '0.000123');
+  assert.equal(formatRate(12243.164617, 'en-US'), '12,243.16');
+  assert.equal(formatRate(0.93423, 'en-US'), '0.93423');
+  assert.equal(formatRate(0.00008168, 'en-US'), '0.00008168');
+  assert.equal(formatMoney(1234.5, 0, 8, 'en-US'), '1,234.5');
+  assert.equal(toPlainNumber(formatResult(1224316.4617, 'ru-RU')), '1 224 316,46');
+  assert.equal(toPlainNumber(formatResult(1224316.4617, 'en-US')), '1,224,316.46');
+
+  assert.equal(formatRateDate('2026-12-16', 'en-US'), 'Dec 16, 2026');
+  assert.equal(formatRateDate('2026-12-16', 'ru-RU'), '16.12.2026');
+  const ts = new Date(2026, 11, 17, 9, 5).getTime();
+  assert.equal(formatDateTime(ts, 'en-US'), '12/17/2026, 09:05');
+  assert.equal(formatDateTime(ts, 'ru-RU'), '17.12.2026, 09:05');
+
+  assert.equal(formatAge(30 * 60 * 1000, 'en'), '30 min ago');
+  assert.equal(formatAge(5 * 3600 * 1000, 'en'), '5 h ago');
+  assert.equal(formatAge(3 * 24 * 3600 * 1000, 'en'), '3 d ago');
+  assert.equal(formatAge(5 * 3600 * 1000, 'ru'), '5 ч назад');
+
+  const now = new Date(2026, 11, 17, 13, 5, 0).getTime();
+  const d = new Date(2026, 11, 17, 12, 0, 0).getTime();
+  assert.equal(formatHistoryTime(d, now, 'en-US', 'en'), 'today, 12:00');
+  assert.equal(formatHistoryTime(d - 24 * 3600 * 1000, now, 'en-US', 'en'), 'yesterday, 12:00');
+  assert.equal(formatHistoryTime(new Date(2026, 11, 10, 8, 7).getTime(), now, 'en-US', 'en'), 'Dec 10, 08:07');
+  assert.equal(formatHistoryTime(d, now, 'ru-RU', 'ru'), 'сегодня, 12:00');
+});
+
+test('английский ввод суммы: точка как десятичный разделитель, запятая как группировка', () => {
+  assert.equal(sanitizeAmountInput('12.5', '.'), '12.5');
+  assert.equal(sanitizeAmountInput('12,5', '.'), '12.5');
+  assert.equal(sanitizeAmountInput('1,234.56', '.'), '1234.56');
+  assert.equal(sanitizeAmountInput('1.234,56', '.'), '1234.56');
+  assert.equal(sanitizeAmountInput('1,234,567', '.'), '1234567');
+  assert.equal(sanitizeAmountInput('1.234.567', '.'), '1234567');
+  assert.equal(sanitizeAmountInput('1 234.56', '.'), '1234.56');
+  assert.equal(sanitizeAmountInput('.5', '.'), '0.5');
+  assert.equal(sanitizeAmountInput('00012.50', '.'), '12.50');
+  assert.equal(sanitizeAmountInput('1.123456789', '.'), '1.12345678');
+  assert.equal(sanitizeAmountInput('1234567890123', '.'), '123456789012');
+  assert.equal(sanitizeAmountInput('abc', '.'), '');
+  assert.equal(sanitizeAmountInput('12,5', ','), '12,5', 'русский режим не изменился');
+
+  assert.equal(tidyAmount('12.', '.'), '12');
+  assert.equal(tidyAmount('12.500', '.'), '12.5');
+  assert.equal(tidyAmount('0.000', '.'), '0');
+  assert.equal(tidyAmount('.5', '.'), '0.5');
+  assert.equal(tidyAmount('12,5', ','), '12,5');
+
+  assert.deepEqual(parseAmount('12.5', '.'), { value: 12.5 });
+  assert.deepEqual(parseAmount('12,5', '.'), { value: 12.5 });
+  assert.deepEqual(parseAmount('1,234.56', '.'), { value: 1234.56 });
+  assert.deepEqual(parseAmount('1.234,56', '.'), { value: 1234.56 });
+  assert.deepEqual(parseAmount('0.00000001', '.'), { value: 1e-8 });
+  assert.deepEqual(parseAmount('', '.'), { value: null, empty: true });
+  assert.equal(parseAmount('abc', '.').error, 'invalid');
+  assert.equal(parseAmount('999999999999.99999999', '.').error, 'overflow');
+  assert.equal(parseAmount('999999999999,99999999', ',').error, 'overflow');
+  assert.equal(parseAmount('abc', ',').error, 'invalid');
 });

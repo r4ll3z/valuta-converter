@@ -168,6 +168,30 @@ img { display: block; }
 .install-btn:hover { background: var(--accent-soft-2); }
 .install-btn:active { transform: scale(0.97); }
 
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 42px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.lang-btn {
+  min-width: 36px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  transition: background-color 0.15s, color 0.15s;
+}
+.lang-btn:hover { color: var(--ink); background: var(--field-hover); }
+.lang-btn.is-active { background: var(--accent-soft); color: var(--accent-strong); }
+
 /* ---------- Сетка ---------- */
 
 .layout {
@@ -910,6 +934,9 @@ img { display: block; }
   .brand-name { font-size: 1.1rem; }
   .install-btn { width: 42px; padding: 0; justify-content: center; }
   .install-btn span { display: none; }
+  .lang-btn { min-width: 32px; padding: 0 6px; height: 32px; }
+  .lang-switch { height: 40px; }
+  .topbar-actions { gap: 6px; }
   .chip { padding: 0 9px; }
 }
 

@@ -1,6 +1,6 @@
 // Сгенерировано scripts/build-sw.mjs. Не редактируйте вручную.
 // Стратегия: cache-first для оболочки приложения, network-only для API.
-const VERSION = '1.0.1';
+const VERSION = '1.1.0';
 const CACHE = 'valuta-' + VERSION;
 
 const PRECACHE = [
@@ -13,6 +13,7 @@ const PRECACHE = [
   './js/currencies.js',
   './js/rates.js',
   './js/format.js',
+  './js/i18n.js',
   './icons/icon-128.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

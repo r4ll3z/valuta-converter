@@ -2,9 +2,9 @@
 
 A lightweight currency converter built on a single codebase: a plain web page, an installable PWA, a Windows app (Tauri 2) and an Android app (Capacitor 6). No frameworks, no external fonts, no backend.
 
-> The application interface is in Russian (`lang="ru"`); this README describes the project in English.
+> The interface is available in **Russian and English**: use the `RU` / `EN` switch in the header. On first launch the language is chosen automatically from the browser/system language (Russian for `ru-*`, English otherwise) and is saved between launches.
 >
-> Repository: [github.com/r4ll3z/valuta-converter](https://github.com/r4ll3z/valuta-converter) · Releases: [v1.0.1](https://github.com/r4ll3z/valuta-converter/releases/tag/v1.0.1)
+> Repository: [github.com/r4ll3z/valuta-converter](https://github.com/r4ll3z/valuta-converter) · Releases: [v1.1.0](https://github.com/r4ll3z/valuta-converter/releases/tag/v1.1.0)
 
 ## Download and install
 
@@ -12,16 +12,17 @@ Ready-to-use builds are in the `release/` folder — nothing else needs to be in
 
 | Platform | File | How to use |
 | --- | --- | --- |
-| Android | `release/Valuta-1.0.1.apk` | copy to your phone and open it (allow installs from unknown sources) or run `adb install release/Valuta-1.0.1.apk` |
-| Windows | `release/Valuta_1.0.1_x64-setup.exe` | run the installer (no admin rights required, installs to `%LOCALAPPDATA%\Valuta`); if SmartScreen warns, click "More info" → "Run anyway" (the installer is not code-signed) |
-| Web / PWA | `release/Valuta-web-1.0.1.zip` | unpack to any HTTPS hosting (or run locally with `npm start`); in Chrome/Edge it can be installed as an app via the "Install" button |
+| Android | `release/Valuta-1.1.0.apk` | copy to your phone and open it (allow installs from unknown sources) or run `adb install release/Valuta-1.1.0.apk` |
+| Windows | `release/Valuta_1.1.0_x64-setup.exe` | run the installer (no admin rights required, installs to `%LOCALAPPDATA%\Valuta`); if SmartScreen warns, click "More info" → "Run anyway" (the installer is not code-signed) |
+| Web / PWA | `release/Valuta-web-1.1.0.zip` | unpack to any HTTPS hosting (or run locally with `npm start`); in Chrome/Edge it can be installed as an app via the "Install" button |
 | Source code | `app/`, `src-tauri/`, `android/` | build instructions are below in this file |
 
-The same binaries are attached to the [v1.0.1 GitHub Release](https://github.com/r4ll3z/valuta-converter/releases/tag/v1.0.1).
+The same binaries are attached to the [v1.1.0 GitHub Release](https://github.com/r4ll3z/valuta-converter/releases/tag/v1.1.0).
 
 ## Features
 
-- 65 currencies: USD, EUR, GBP, JPY, CNY, UZS, RUB, KZT, TRY, CHF, CAD, AUD, INR and other widely used currencies.
+- **Two interface languages — Russian and English:** `RU` / `EN` switch in the header, automatic default from the system/browser language, saved in settings. In English mode all texts, currency names, ARIA labels, toasts, rate dates, number and date formats switch to English, and the amount input uses a dot as the decimal separator (comma stays accepted as grouping: `1,234.56`).
+- 65 currencies: USD, EUR, GBP, JPY, CNY, UZS, RUB, KZT, TRY, CHF, CAD, AUD, INR and other widely used currencies. Every currency has Russian and English names; search matches both plus the code.
 - Instant local recalculation when the amount or either currency changes (API requests happen only at startup, on the refresh button, and when the network comes back).
 - Two fields (you give / you get), swap currencies (button or `Alt+S`), quick amount chips, clear button.
 - Large result display, a rate line `1 USD = … UZS` with the inverse rate, accurate formatting of very large and very small numbers (up to 14 decimal places), fractional amounts (comma or dot as decimal separator).
@@ -39,7 +40,7 @@ The same binaries are attached to the [v1.0.1 GitHub Release](https://github.com
 
 | Layer | Solution |
 | --- | --- |
-| UI and logic | Pure HTML, CSS, Vanilla JavaScript (ES modules), ~59 KB of JS uncompressed (the whole `app/` folder is ~560 KB including 65 flags and icons) |
+| UI and logic | Pure HTML, CSS, Vanilla JavaScript (ES modules), ~74 KB of JS uncompressed including the RU/EN dictionaries (the whole `app/` folder is ~580 KB with 65 flags and icons) |
 | Exchange rates | [Frankfurter API](https://frankfurter.dev) (ECB reference rates, USD base) + [open.er-api.com](https://www.exchangerate-api.com) (adds currencies missing from Frankfurter: UZS, RUB, KZT, etc., and serves as a fallback) |
 | Flags | SVG files from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0 (MIT), 65 files, ~380 KB, bundled locally |
 | PWA | `manifest.webmanifest`, hand-written Service Worker with no libraries |
@@ -57,9 +58,10 @@ valuta/
 │  ├─ js/
 │  │  ├─ app.js              # UI logic
 │  │  ├─ rates.js            # API, parsing, merging, cache, calculations, amount input
-│  │  ├─ format.js           # number, date and data-age formatting
-│  │  ├─ currencies.js       # 65-currency reference list
-│  │  └─ theme-init.js       # applies the theme before first paint (no flash)
+│  │  ├─ format.js           # locale-aware number, date and data-age formatting (ru-RU / en-US)
+│  │  ├─ i18n.js             # RU/EN dictionaries, language detection and translation helper
+│  │  ├─ currencies.js       # 65-currency reference list (Russian + English names)
+│  │  └─ theme-init.js       # applies the theme and document language before first paint
 │  ├─ flags/                 # 65 SVG flags
 │  ├─ icons/                 # PWA icons and favicons
 │  ├─ manifest.webmanifest
@@ -75,9 +77,9 @@ valuta/
 │  ├─ gradle/, gradlew, gradlew.bat, *.gradle
 │  └─ .gitignore             # builds, assets/public and Cordova plugins are recreated by `cap sync`
 ├─ release/                  # ready builds for friends and GitHub Releases
-│  ├─ Valuta_1.0.1_x64-setup.exe
-│  ├─ Valuta-1.0.1.apk
-│  └─ Valuta-web-1.0.1.zip
+│  ├─ Valuta_1.1.0_x64-setup.exe
+│  ├─ Valuta-1.1.0.apk
+│  └─ Valuta-web-1.1.0.zip
 ├─ scripts/                  # generators (sw.js, icons, splash, local server, flags)
 ├─ tests/                    # unit/live/e2e/update-sw/windows-tauri tests and screenshots
 ├─ .gitignore                # node_modules, target, build, keystore never reach git
@@ -107,7 +109,7 @@ node scripts/fetch-flags.mjs        # re-download the flag-icons SVG files
 
 ## Windows: installer and building from source
 
-Prebuilt installer: `release/Valuta_1.0.1_x64-setup.exe` — NSIS, 1.30 MB (1,366,614 bytes), per-user installation without administrator rights (into `%LOCALAPPDATA%\Valuta`), SHA-256 `18B35FF706764B1F3E0E9FFA0AA950690E40CE473C5106F7CC536E049C64CCBD`. The `valuta.exe` binary itself is 3.2 MB. Version 1.0.1 adds the `r4ll3z` watermark in the bottom-right corner of the footer. The installer is not code-signed, so SmartScreen may show an "Unknown publisher" warning on first launch — expected for a self-built app.
+Prebuilt installer: `release/Valuta_1.1.0_x64-setup.exe` — NSIS, 1.31 MB (1,370,432 bytes), per-user installation without administrator rights (into `%LOCALAPPDATA%\Valuta`), SHA-256 `44CB89B5EF37A8C30FCA870E4C6E83FBE3E46BB8C895A3EBE50CDBB2773F61F8`. The `valuta.exe` binary itself is 3.2 MB. Version 1.1.0 adds the Russian/English interface switch (`RU` / `EN` in the header); the `r4ll3z` watermark remains in the bottom-right corner of the footer. The installer is not code-signed, so SmartScreen may show an "Unknown publisher" warning on first launch — expected for a self-built app.
 
 What is inside: `valuta.exe` is a Tauri 2 window using the system WebView2; `app/` is embedded into the executable and the network is used only for fetching rates. The window is resizable, from 340×560 up to any size, and the layout adapts to its width (two columns on desktop, one column in a narrow window). Settings, history and the rate cache are stored in WebView2's `localStorage` (`%LOCALAPPDATA%\app.valuta.converter\EBWebView`) and survive restarts; offline mode uses the last saved rates.
 
@@ -121,13 +123,13 @@ npm install
 npm run tauri:build
 ```
 
-Output: `src-tauri/target/release/bundle/nsis/Valuta_1.0.1_x64-setup.exe`.
+Output: `src-tauri/target/release/bundle/nsis/Valuta_1.1.0_x64-setup.exe`.
 
 > The machine that prepared this project had no MSVC linker or Windows SDK installed, so the binary and installer were built with the same `cargo build --release --target x86_64-pc-windows-msvc` using the LLVM/clang-cl + lld-link toolchain and MSVC CRT / Windows SDK headers and libraries fetched by cargo-xwin; the NSIS package was produced by the stock Tauri CLI bundler. On a normal machine with Build Tools, the command above is all you need.
 
 ## Android: APK and building from source
 
-Prebuilt APK: `release/Valuta-1.0.1.apk` — signed release build (v1 + v2 signature schemes confirmed by `apksigner verify`), `applicationId app.valuta.converter`, versionCode 2, versionName `1.0.1`, minSdk 22, targetSdk 34, size 3.19 MB (3,348,735 bytes), SHA-256 `7747D5D46647DA57978A07392F33EBA8F940AB9A7634C896238F33E68558EC91`.
+Prebuilt APK: `release/Valuta-1.1.0.apk` — signed release build (v1 + v2 signature schemes confirmed by `apksigner verify`), `applicationId app.valuta.converter`, versionCode 3, versionName `1.1.0`, minSdk 22, targetSdk 34, size 3.20 MB (3,354,034 bytes), SHA-256 `B307A1302D97A4F4D7FD3722DEA2DC2730D34CAD229D8C0091FA25BF19AB5755`.
 
 What is configured in the Android project:
 
@@ -168,7 +170,7 @@ keyPassword=your_password
 
 Without `keystore.properties`, `assembleRelease` produces an unsigned APK; for debugging use `.\gradlew.bat assembleDebug`. If you publish to Google Play, use your own key and keep it safe — it must never reach git.
 
-Installing on a device: `adb install release/Valuta-1.0.1.apk`, or copy the APK to the phone and open it (allow installs from unknown sources).
+Installing on a device: `adb install release/Valuta-1.1.0.apk`, or copy the APK to the phone and open it (allow installs from unknown sources).
 
 ## Rates, precision and reliability
 
@@ -183,15 +185,15 @@ Installing on a device: `adb install release/Valuta-1.0.1.apk`, or copy the APK 
 ## Testing
 
 ```powershell
-npm test                 # 13 unit tests + 1 live API test (requires internet)
+npm test                 # 17 unit tests (incl. EN formatting/input and dictionary checks) + 1 live API test (requires internet)
 npm start                # in a separate window
-npm run test:e2e         # 34 end-to-end checks in Edge (desktop + mobile viewports)
+npm run test:e2e         # 39 end-to-end checks in Edge (desktop, mobile viewports, RU + EN)
 node tests/update-sw.mjs # Service Worker update flow (requires the server to be running)
 node tests/shots.mjs     # screenshots into tests/screenshots/
 node tests/windows-tauri.mjs "$env:LOCALAPPDATA\Valuta\valuta.exe"   # verify the installed Windows app over WebView2 CDP
 ```
 
-The end-to-end suite (`tests/e2e.mjs`) runs in real Chromium/Edge and covers: loading rates from both APIs and coverage of all 65 currencies, no API requests while typing, iterating over every currency through search and comparing results, precision and formatting (including 0.00000001 and 12-digit amounts), input filtering, identical currencies, clipboard copy, favourite currencies and pairs, history and its persistence, themes and persistence, offline mode (stale cache and no cache), partial and total API failures, network recovery, no horizontal scrolling at widths 320–1440 px, the currency picker on different screens, hotkeys and ARIA attributes, manifest and icons, and load metrics.
+The end-to-end suite (`tests/e2e.mjs`) runs in real Chromium/Edge and covers: loading rates from both APIs and coverage of all 65 currencies, no API requests while typing, iterating over every currency through search and comparing results, precision and formatting (including 0.00000001 and 12-digit amounts), input filtering, identical currencies, clipboard copy, favourite currencies and pairs, history and its persistence, themes and persistence, offline mode (stale cache and no cache), partial and total API failures, network recovery, no horizontal scrolling at widths 320–1440 px, the currency picker on different screens, hotkeys and ARIA attributes, manifest and icons, load metrics, and the language layer: English by default for `en-US`, absence of Cyrillic in the English UI, English number/date/rate formats, dot decimal input with comma grouping, English picker/search/favourites, live RU ↔ EN switching (including converting the decimal separator in the input without changing the value), persistence of the chosen language after reload, and the mobile header with the RU/EN switch at 320–740 px.
 
 ## Screenshots
 
@@ -203,7 +205,11 @@ The end-to-end suite (`tests/e2e.mjs`) runs in real Chromium/Edge and covers: lo
 | --- | --- | --- |
 | ![Phone, light theme](tests/screenshots/mobile-light.png) | ![Currency picker](tests/screenshots/mobile-picker.png) | ![Windows app](tests/screenshots/windows-app-light.png) |
 
-More screenshots (mobile dark theme, 320 px viewport, landscape orientation, Windows app in dark theme, etc.) are in `tests/screenshots/` and can be regenerated with `node tests/shots.mjs`.
+| Desktop, English | Phone, English | Currency picker, English |
+| --- | --- | --- |
+| ![Desktop, English](tests/screenshots/desktop-en.png) | ![Phone, English](tests/screenshots/mobile-en.png) | ![Currency picker, English](tests/screenshots/mobile-picker-en.png) |
+
+More screenshots (mobile dark theme, 320 px viewport, landscape orientation, Windows app in dark theme, English dark theme, etc.) are in `tests/screenshots/` and can be regenerated with `node tests/shots.mjs`.
 
 ## Verification
 
@@ -215,33 +221,35 @@ More screenshots (mobile dark theme, 320 px viewport, landscape orientation, Win
 | Rate caching | ✅ `localStorage`, cache validation, instant startup from cache |
 | Offline mode | ✅ e2e: loading from the Service Worker cache, calculating from saved rates, warnings |
 | Light and dark themes | ✅ toggle, system theme by default, persistence, meta theme-color, Android status bar |
+| Interface languages (RU / EN) | ✅ `RU` / `EN` switch in the header, automatic default from the browser/system language, saved between launches; all texts, ARIA labels, toasts, 65 currency names, number/date/rate formats and the input decimal separator follow the language; verified by 4 unit tests, e2e section [8] and in the Windows app |
 | Mobile adaptation | ✅ 320–1440 px, portrait/landscape, no horizontal scrolling, currency picker bottom sheet |
-| Windows | ✅ installer built and verified in a real run: silent `/S` install, launching the installed `valuta.exe`, connecting over WebView2 CDP — app loads, CSP does not block the API, all interactions and window resizing work |
+| Windows | ✅ installer built and verified in a real run: silent `/S` install, launching the installed `valuta.exe`, connecting over WebView2 CDP — app loads, CSP does not block the API, RU ⇄ EN switching, all interactions and window resizing work |
 | Android | ⚠️ APK built, signed and verified statically (`apksigner`, `aapt2`, APK contents); it has not been launched on a real device or emulator — the build environment has no device and no hardware virtualization for an emulator |
 | JavaScript errors | ✅ 0 console errors in all e2e scenarios and in the Windows app (except expected network errors in API failure tests) |
 | Settings and history persistence | ✅ verified by page reload and by restarting the Windows app (theme, amount, pair, favourite pairs, history, rate cache) |
-| Real APK and EXE builds | ✅ `release/Valuta-1.0.1.apk` (3.19 MB), `release/Valuta_1.0.1_x64-setup.exe` (1.30 MB) and `release/Valuta-web-1.0.1.zip` (web) are built; the `r4ll3z` watermark is present in all versions |
+| Real APK and EXE builds | ✅ `release/Valuta-1.1.0.apk` (3.20 MB), `release/Valuta_1.1.0_x64-setup.exe` (1.31 MB) and `release/Valuta-web-1.1.0.zip` (web) are built; the RU/EN switch and the `r4ll3z` watermark are present in all versions |
 
 ### Build and runtime verification results
 
 **Web/PWA (Chromium/Edge, headless):**
 
-- `npm test` — 14/14 tests (13 unit tests + 1 live test of both APIs and coverage of all 65 currencies).
-- `tests/e2e.mjs` — 34/34 checks, 0 console errors; local server metrics: FCP ~0.5 s, DOMContentLoaded ~0.6 s, 17 local requests, ~114 KB transferred (including flags and icons), ~59 KB of JS uncompressed.
-- `tests/update-sw.mjs` — Service Worker update: a new version installs, waits for confirmation, activates via the button, the old `valuta-1.0.1` cache is deleted, the page reloads and keeps working.
-- Version 1.0.1: a small `r4ll3z` watermark was added to the bottom-right corner of the footer (10 px, muted colour, right-aligned); layout checked at 320–1440 px, no horizontal scrolling.
-- Screenshots: `tests/screenshots/` (desktop/mobile, light/dark themes, currency picker, 320 px, landscape).
+- `npm test` — 18/18 tests (17 unit tests, including dictionary completeness/placeholder parity, English number/date formats and English input parsing, + 1 live test of both APIs and coverage of all 65 currencies).
+- `tests/e2e.mjs` — 39/39 checks, 0 console errors; local server metrics: FCP ~0.4 s, DOMContentLoaded ~0.5 s, 18 local requests, ~132 KB transferred (including flags, icons and the i18n dictionary), ~74 KB of JS uncompressed.
+- Section [8] of the e2e suite covers languages: English by default for an `en-US` browser, no Cyrillic anywhere in the English UI, `1,224,316.46` / `12,243.16` / `Dec 16, 2026` formats, `1234.56` and `1,234.56` input, English history ("today, HH:MM"), English picker with search by Russian names, star labels and badges, live RU → EN → RU switching with the decimal separator converted in the input (`12.5` ⇄ `12,5`), persistence after reload, and the mobile header with the RU/EN switch at 320–740 px.
+- `tests/update-sw.mjs` — Service Worker update: a new version installs, waits for confirmation, activates via the button, the old `valuta-1.1.0` cache is deleted, the page reloads and keeps working (82 precached resources, including `js/i18n.js`).
+- Version 1.1.0: RU/EN interface switch, automatic language detection, translated texts/currency names/formats; version 1.0.1 added the small `r4ll3z` watermark in the bottom-right corner of the footer (10 px, muted colour, right-aligned). Layout checked at 320–1440 px, no horizontal scrolling.
+- Screenshots: `tests/screenshots/` (desktop/mobile RU and EN, light/dark themes, currency pickers, 320 px, landscape).
 
 **Windows (Tauri 2, WebView2):**
 
-- `valuta.exe` — 3.2 MB; NSIS installer — 1.30 MB. Build: `cargo build --release --target x86_64-pc-windows-msvc --features tauri/custom-protocol` (LLVM 20.1.8 clang-cl/lld-link + MSVC CRT/Windows SDK from the cargo-xwin cache) and `tauri bundle -b nsis`.
-- Installer verified: `Valuta_1.0.1_x64-setup.exe /S` → exit code 0, `%LOCALAPPDATA%\Valuta\valuta.exe` (3.2 MB) and `uninstall.exe` appeared, plus an entry in "Apps & features" (Valuta 1.0.1). Silent uninstall `/S` was verified too — no traces left.
-- `tests/windows-tauri.mjs` against the installed `valuta.exe` (WebView2 CDP): the `r4ll3z` watermark is visible in the bottom-right corner (10 px, 42 px from the right edge at a 1041 px window width — at the footer edge); URL `http://tauri.localhost/`, `isSecureContext=true`, CSP does not block requests to Frankfurter and open.er-api.com; 100 USD → 1,224,316.46 UZS; theme toggle, amount input, pair change, favourites, clipboard copy; after a restart the theme (dark), amount `250,75`, pair EUR → USD, favourite pair, history and rate cache persisted; the window was resized from 1041×742 to ~401×655 — the layout switched to a single column with no horizontal scrolling. Screenshots: `windows-app-light.png`, `windows-app-dark.png`, `windows-app-narrow.png`, `windows-app-restart.png`.
+- `valuta.exe` — 3.2 MB; NSIS installer — 1.31 MB (1,370,432 bytes, SHA-256 `44CB89B5…73F61F8`). Build: `cargo build --release --target x86_64-pc-windows-msvc --features tauri/custom-protocol` (LLVM 20.1.8 clang-cl/lld-link + MSVC CRT/Windows SDK from the cargo-xwin cache) and `tauri bundle -b nsis`.
+- Installer verified: `Valuta_1.1.0_x64-setup.exe /S` → exit code 0, `%LOCALAPPDATA%\Valuta\valuta.exe` (3.2 MB) and `uninstall.exe` appeared, plus an entry in "Apps & features" (Valuta 1.1.0). Silent uninstall `/S` was verified too — no traces left.
+- `tests/windows-tauri.mjs` against the installed `valuta.exe` (WebView2 CDP): the `r4ll3z` watermark is visible in the bottom-right corner (10 px, 42 px from the right edge at a 1041 px window width — at the footer edge); **RU ⇄ EN switch works live in the Tauri window** (English title `Valuta — currency converter`, label "You give", currency "US Dollar", result `1,224,316.46`, theme label "Switch to dark theme", and back to Russian `1 224 316,46` / "Отдаю"); URL `http://tauri.localhost/`, `isSecureContext=true`, CSP does not block requests to Frankfurter and open.er-api.com; 100 USD → 1,224,316.46 UZS; theme toggle, amount input, pair change, favourites, clipboard copy; after a restart the theme (dark), amount `250,75`, pair EUR → USD, favourite pair, history and rate cache persisted; the window was resized from 1041×742 to ~401×655 — the layout switched to a single column with no horizontal scrolling. Screenshots: `windows-app-light.png`, `windows-app-dark.png`, `windows-app-narrow.png`, `windows-app-restart.png`.
 
 **Android (Capacitor 6):**
 
-- `app-release.apk` — 3.19 MB (3,348,735 bytes), `applicationId app.valuta.converter`, versionCode 2, versionName 1.0.1, minSdk 22, targetSdk 34. `apksigner verify`: v1 and v2 signatures are valid, certificate `CN=Valuta` (SHA-256 `97e23f15…e685fd`).
-- The APK's web assets were verified: `assets/public/index.html` contains the `r4ll3z` watermark, `assets/public/css/style.css` contains the `.watermark` styles, `sw.js` has cache version `1.0.1`, `app.js` contains the status bar sync; adaptive icons, splash, the `capacitor-status-bar` plugin and manifest attributes were checked too (`windowSoftInputMode=adjustResize`, `resizeableActivity=true`, `usesCleartextTraffic=false`, only the `INTERNET` permission).
+- `app-release.apk` — 3.20 MB (3,354,034 bytes, SHA-256 `B307A130…AB5755`), `applicationId app.valuta.converter`, versionCode 3, versionName 1.1.0, minSdk 22, targetSdk 34. `apksigner verify`: v1 and v2 signatures are valid, certificate `CN=Valuta` (SHA-256 `97e23f15…e685fd`).
+- The APK's web assets were verified: `assets/public/index.html` contains the `RU` / `EN` switch (`data-lang="en"`) and the `r4ll3z` watermark, `assets/public/js/i18n.js` contains the English dictionary, `app.js` contains `setLanguage`, `assets/public/css/style.css` contains the `.watermark` styles, `sw.js` has cache version `1.1.0` and precaches `js/i18n.js`; adaptive icons, splash, the `capacitor-status-bar` plugin and manifest attributes were checked too (`windowSoftInputMode=adjustResize`, `resizeableActivity=true`, `usesCleartextTraffic=false`, only the `INTERNET` permission).
 - **Not verified on a device:** the build environment has no connected Android device, and an emulator is impossible (no hardware virtualization). So actually launching the APK and checking touch input, system bars and the status bar on Android remain untested in real life; the web layer that powers the APK has been verified in Chromium at mobile viewport sizes.
 
 ## Publishing on GitHub
@@ -251,7 +259,7 @@ This archive is prepared as a repository: `.gitignore` excludes `node_modules`, 
 ```powershell
 git init
 git add .
-git commit -m "Valuta 1.0.1 - currency converter (PWA, Windows, Android)"
+git commit -m "Valuta 1.1.0 - currency converter (PWA, Windows, Android)"
 git branch -M main
 git remote add origin https://github.com/YOUR_USERNAME/valuta-converter.git
 git push -u origin main
@@ -260,9 +268,9 @@ git push -u origin main
 Recommendations:
 
 - never add signing keys (`android/keystore/`, `android/keystore.properties`) to the repository — they are already gitignored and are not included in this archive;
-- you can keep the binaries in `release/` (this archive already includes them) or attach them to GitHub Releases under tag `v1.0.1` while keeping only sources in the repository;
+- you can keep the binaries in `release/` (this archive already includes them) or attach them to GitHub Releases under tag `v1.1.0` while keeping only sources in the repository;
 - no API keys are needed: Frankfurter and open.er-api.com work without authentication;
-- for GitHub Pages, deploy the contents of `release/Valuta-web-1.0.1.zip` (or the `app/` folder) as a static site.
+- for GitHub Pages, deploy the contents of `release/Valuta-web-1.1.0.zip` (or the `app/` folder) as a static site.
 
 ## Licenses and data
 

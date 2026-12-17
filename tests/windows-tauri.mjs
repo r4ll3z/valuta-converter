@@ -123,6 +123,29 @@ try {
 
   await page.screenshot({ path: path.join(shots, 'windows-app-light.png') });
 
+  // Переключение языка RU/EN прямо в Windows-приложении
+  await page.click('.lang-btn[data-lang="en"]');
+  const enUI = await page.evaluate(() => ({
+    lang: document.documentElement.lang,
+    title: document.title,
+    give: document.querySelector('label[for="amount"]').textContent,
+    result: document.getElementById('result').textContent,
+    cur: document.getElementById('fromName').textContent,
+    themeAria: document.getElementById('themeBtn').getAttribute('aria-label'),
+  }));
+  assert.equal(enUI.lang, 'en');
+  assert.equal(enUI.title, 'Valuta — currency converter');
+  assert.equal(enUI.give, 'You give');
+  assert.equal(enUI.cur, 'US Dollar');
+  assert.equal(enUI.result, '1,224,316.46');
+  assert.equal(enUI.themeAria, 'Switch to dark theme');
+  await page.click('.lang-btn[data-lang="ru"]');
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'ru');
+  assert.equal(await page.locator('label[for="amount"]').textContent(), 'Отдаю');
+  assert.equal(await page.locator('#result').textContent(), '1 224 316,46');
+  console.log('  ✔ переключение языка RU ⇄ EN в Windows-приложении: тексты, названия валют и формат чисел меняются сразу');
+  await page.screenshot({ path: path.join(shots, 'windows-app-light.png') });
+
   // Взаимодействие: тема, сумма, пара, избранное
   await page.click('#themeBtn');
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');

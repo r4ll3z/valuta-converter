@@ -10,7 +10,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 const CORE = [
   './', './index.html', './css/style.css', './manifest.webmanifest',
-  './js/theme-init.js', './js/app.js', './js/currencies.js', './js/rates.js', './js/format.js',
+  './js/theme-init.js', './js/app.js', './js/currencies.js', './js/rates.js', './js/format.js', './js/i18n.js',
   './icons/icon-128.png', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
   './icons/favicon.ico', './icons/favicon.svg',

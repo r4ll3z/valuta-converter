@@ -8,6 +8,7 @@ import {
   formatMoney, formatResult, formatRate, formatDateTime, formatRateDate,
   formatAge, formatHistoryTime, toPlainNumber,
 } from './format.js';
+import { detectLang, isLang, localeOf, translate, LANGS } from './i18n.js';
 
 const KEYS = { settings: 'valuta.settings.v1', rates: 'valuta.rates.v1', history: 'valuta.history.v1' };
 const HISTORY_LIMIT = 20;
@@ -21,7 +22,7 @@ const $ = (id) => document.getElementById(id);
 const el = {};
 const state = {
   from: 'USD', to: 'UZS', amountRaw: '', amount: null, amountError: '',
-  cache: null, loading: false, lastError: null,
+  lang: 'ru', cache: null, loading: false, lastError: null,
   settings: null, history: [],
   pickerTarget: null, pickerQuery: '', pickerEntries: [], pickerGroups: [],
   deferredPrompt: null, updateWorker: null, reloading: false, swLastCheck: 0,
@@ -30,6 +31,13 @@ const state = {
 };
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const finePointer = window.matchMedia('(pointer: fine)');
+
+// Короткие помощники локализации. tr() — перевод, curName() — название валюты
+// на текущем языке, loc() — локаль Intl, dec() — десятичный разделитель ввода.
+const tr = (key, vars) => translate(state.lang, key, vars);
+const curName = (c) => (state.lang === 'en' ? c.en : c.ru);
+const loc = () => localeOf(state.lang);
+const dec = () => (state.lang === 'en' ? '.' : ',');
 
 // ---------- Хранилище ----------
 
@@ -61,11 +69,15 @@ function loadSettings() {
       favPairs.push({ f: p.f, t: p.t });
     }
   }
+  const lang = isLang(src.lang) ? src.lang : detectLang();
   return {
     from: BY_CODE.has(src.from) ? src.from : 'USD',
     to: BY_CODE.has(src.to) ? src.to : 'UZS',
-    amount: typeof src.amount === 'string' ? sanitizeAmountInput(src.amount) : '100',
+    amount: typeof src.amount === 'string'
+      ? sanitizeAmountInput(src.amount, lang === 'en' ? '.' : ',')
+      : '100',
     theme: src.theme === 'light' || src.theme === 'dark' ? src.theme : null,
+    lang,
     favCurrencies,
     favPairs,
   };
@@ -107,7 +119,7 @@ function applyTheme(theme) {
   const bg = theme === 'dark' ? '#0B100E' : '#F2F4F0';
   const meta = themeMeta();
   if (meta) meta.setAttribute('content', bg);
-  const label = theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему';
+  const label = tr(theme === 'dark' ? 'theme.toLight' : 'theme.toDark');
   el.themeBtn.setAttribute('aria-label', label);
   el.themeBtn.title = label;
   syncNativeStatusBar(theme, bg);
@@ -134,17 +146,61 @@ function toggleTheme() {
   scheduleSave();
 }
 
+// ---------- Язык интерфейса ----------
+
+function applyStaticTranslations() {
+  document.documentElement.lang = state.lang;
+  document.title = tr('doc.title');
+  const desc = document.querySelector('meta[name="description"]');
+  if (desc) desc.setAttribute('content', tr('meta.description'));
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = tr(node.dataset.i18n);
+  for (const node of document.querySelectorAll('[data-i18n-aria]')) node.setAttribute('aria-label', tr(node.dataset.i18nAria));
+  for (const node of document.querySelectorAll('[data-i18n-title]')) node.title = tr(node.dataset.i18nTitle);
+  for (const node of document.querySelectorAll('[data-i18n-placeholder]')) node.placeholder = tr(node.dataset.i18nPlaceholder);
+}
+
+function updateLangSwitch() {
+  for (const btn of el.langBtns) {
+    const active = btn.dataset.lang === state.lang;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+}
+
+function setLanguage(lang) {
+  if (!isLang(lang) || lang === state.lang) return;
+  state.lang = lang;
+  state.settings.lang = lang;
+  // Переводим десятичный разделитель в поле суммы, не меняя само число.
+  if (state.amount !== null) {
+    const raw = numberToInput(state.amount);
+    el.amount.value = raw;
+    setAmountState(raw);
+  }
+  updateLangSwitch();
+  applyStaticTranslations();
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+  resetCopyButton();
+  renderPopularPairs();
+  renderCurrencies();
+  renderConversion();
+  renderFavPairs();
+  renderHistory();
+  renderStatus();
+  scheduleSave();
+}
+
 // ---------- Сумма ----------
 
 function setAmountState(raw) {
   state.amountRaw = raw;
-  const parsed = parseAmount(raw);
+  const parsed = parseAmount(raw, dec());
   state.amount = parsed.value;
   state.amountError = parsed.error || '';
 }
 
 function setAmount(raw, { save = true, recordLater = true } = {}) {
-  const clean = sanitizeAmountInput(raw);
+  const clean = sanitizeAmountInput(raw, dec());
   if (el.amount.value !== clean) el.amount.value = clean;
   setAmountState(clean);
   renderConversion();
@@ -157,7 +213,7 @@ function onAmountInput(e) {
   const input = el.amount;
   const raw = input.value;
   const caret = input.selectionStart ?? raw.length;
-  const clean = sanitizeAmountInput(raw);
+  const clean = sanitizeAmountInput(raw, dec());
   if (clean !== raw) {
     input.value = clean;
     if (document.activeElement === input) {
@@ -184,7 +240,7 @@ function onAmountInput(e) {
 }
 
 function tidyInput() {
-  const tidy = tidyAmount(el.amount.value);
+  const tidy = tidyAmount(el.amount.value, dec());
   if (tidy !== el.amount.value) {
     el.amount.value = tidy;
     setAmountState(tidy);
@@ -203,7 +259,7 @@ function numberToInput(n) {
   let s = n.toFixed(8).replace(/\.?0+$/, '');
   if (!s) s = '0';
   if (s.split('.')[0].length > 12) s = '999999999999';
-  return s.replace('.', ',');
+  return s.replace('.', dec());
 }
 
 // ---------- Пересчёт и отображение ----------
@@ -216,19 +272,19 @@ function computeResult() {
 function renderCurrencies() {
   for (const side of ['from', 'to']) {
     const c = BY_CODE.get(state[side]);
+    const name = curName(c);
     el[side + 'Flag'].src = `flags/${c.flag}.svg`;
     el[side + 'Code'].textContent = c.code;
-    el[side + 'Name'].textContent = c.ru;
-    el[side + 'Hint'].textContent = c.ru;
-    el[side + 'Btn'].setAttribute('aria-label',
-      `${side === 'from' ? 'Исходная' : 'Целевая'} валюта: ${c.ru}, ${c.code}. Изменить`);
+    el[side + 'Name'].textContent = name;
+    el[side + 'Hint'].textContent = name;
+    el[side + 'Btn'].setAttribute('aria-label', tr(side === 'from' ? 'currency.source.aria' : 'currency.target.aria', { name, code: c.code }));
   }
 }
 
 function renderConversion() {
   const hasError = !!state.amountError;
   el.amountError.hidden = !hasError;
-  el.amountError.textContent = state.amountError;
+  el.amountError.textContent = hasError ? tr('amount.error.' + state.amountError) : '';
   el.fromHint.hidden = hasError;
   el.clearBtn.hidden = state.amountRaw === '';
 
@@ -237,35 +293,35 @@ function renderConversion() {
   const result = computeResult();
 
   if (result !== null) {
-    el.result.textContent = formatResult(result);
+    el.result.textContent = formatResult(result, loc());
     el.result.classList.remove('is-empty');
   } else {
-    el.result.textContent = empty ? formatMoney(0) : '—';
+    el.result.textContent = empty ? formatMoney(0, 2, 2, loc()) : '—';
     el.result.classList.add('is-empty');
   }
 
   const missingRate = state.amount !== null && !!rates && result === null;
   el.resultNote.hidden = !missingRate;
-  el.resultNote.textContent = missingRate ? 'курс недоступен' : '';
+  el.resultNote.textContent = missingRate ? tr('rate.unavailable') : '';
 
   // Если после копирования результат изменился, возвращаем кнопке исходный вид.
-  if (state.timers.copy && (result === null || toPlainNumber(formatResult(result)) !== state.copiedText)) resetCopyButton();
+  if (state.timers.copy && (result === null || toPlainNumber(formatResult(result, loc())) !== state.copiedText)) resetCopyButton();
   if (result === null) resetCopyButton();
   el.copyBtn.disabled = result === null;
 
   const rate = rates ? pairRate(state.from, state.to, rates) : null;
   if (rate === null) {
     el.rateLine.textContent = rates
-      ? `Курс ${state.from} → ${state.to} временно недоступен`
-      : state.loading ? 'Загрузка курсов…' : 'Нет данных о курсе';
+      ? tr('rate.pairUnavailable', { from: state.from, to: state.to })
+      : state.loading ? tr('rate.loading') : tr('rate.noData');
     el.rateSub.textContent = '';
   } else {
-    el.rateLine.textContent = `1 ${state.from} = ${formatRate(rate)} ${state.to}`;
+    el.rateLine.textContent = `1 ${state.from} = ${formatRate(rate, loc())} ${state.to}`;
     if (state.from === state.to) {
-      el.rateSub.textContent = 'Выбрана одна и та же валюта';
+      el.rateSub.textContent = tr('rate.same');
     } else {
       const inverse = pairRate(state.to, state.from, rates);
-      el.rateSub.textContent = inverse !== null ? `1 ${state.to} = ${formatRate(inverse)} ${state.from}` : '';
+      el.rateSub.textContent = inverse !== null ? `1 ${state.to} = ${formatRate(inverse, loc())} ${state.from}` : '';
     }
   }
 
@@ -296,10 +352,10 @@ function missingCount() {
 
 function sourcesText(cache) {
   if (cache.primary === 'erapi') {
-    return cache.date ? `Курсы: open.er-api.com на ${formatRateDate(cache.date)}` : 'Курсы: open.er-api.com';
+    return cache.date ? tr('sources.openEr', { date: formatRateDate(cache.date, loc()) }) : tr('sources.openErNoDate');
   }
-  let text = `Курсы: ЕЦБ (Frankfurter) на ${formatRateDate(cache.date)}`;
-  if (cache.supplementDate) text += ` · open.er-api.com на ${formatRateDate(cache.supplementDate)}`;
+  let text = tr('sources.ecb', { date: formatRateDate(cache.date, loc()) });
+  if (cache.supplementDate) text += tr('sources.ecbSupplement', { date: formatRateDate(cache.supplementDate, loc()) });
   return text;
 }
 
@@ -320,39 +376,38 @@ function renderStatus() {
   let bannerType = 'warn';
 
   if (!cache) {
-    el.updatedAt.textContent = loading ? 'Загрузка курсов…' : 'Курсы не загружены';
-    el.statusSource.textContent = loading ? 'Frankfurter (ЕЦБ) · open.er-api.com' : 'Нет данных для расчёта';
+    el.updatedAt.textContent = loading ? tr('rate.loading') : tr('status.notLoaded');
+    el.statusSource.textContent = loading ? tr('status.loadingSources') : tr('status.noData');
     el.dot.classList.add('is-warn');
     if (!loading) {
-      banner = state.lastError === 'offline'
-        ? 'Нет подключения к интернету. Загрузите курсы, когда появится сеть.'
-        : 'Не удалось загрузить курсы. Проверьте подключение и попробуйте обновить ещё раз.';
+      banner = state.lastError === 'offline' ? tr('banner.noCache.offline') : tr('banner.noCache.api');
       bannerType = 'error';
     }
   } else {
-    el.updatedAt.textContent = `Обновлено: ${formatDateTime(cache.fetchedAt)}`;
+    el.updatedAt.textContent = tr('status.updated', { date: formatDateTime(cache.fetchedAt, loc()) });
     el.statusSource.textContent = sourcesText(cache);
     const missing = missingCount();
+    const ageText = () => formatAge(age, state.lang);
 
     if (offline) {
       el.dot.classList.add('is-warn');
       banner = stale
-        ? `Нет подключения. Сохранённые курсы устарели (обновлены ${formatAge(age)}).`
-        : `Нет подключения — используются сохранённые курсы (обновлены ${formatAge(age)}).`;
+        ? tr('banner.offline.stale', { age: ageText() })
+        : tr('banner.offline.cached', { age: ageText() });
     } else if (state.lastError && !loading) {
       el.dot.classList.add('is-warn');
       banner = stale
-        ? `Не удалось обновить курсы. Показаны устаревшие данные (обновлены ${formatAge(age)}).`
-        : `Не удалось обновить курсы — показаны сохранённые данные (обновлены ${formatAge(age)}).`;
+        ? tr('banner.failed.stale', { age: ageText() })
+        : tr('banner.failed.cached', { age: ageText() });
     } else if (stale) {
       el.dot.classList.add('is-warn');
-      if (!loading) banner = `Курсы устарели: последнее обновление было ${formatAge(age)}. Нажмите «Обновить».`;
+      if (!loading) banner = tr('banner.stale', { age: ageText() });
     } else {
       el.dot.classList.add('is-ok');
     }
 
     if (!banner && !loading && missing > 0) {
-      banner = `Часть курсов временно недоступна (${missing} валют). Попробуйте обновить позже.`;
+      banner = tr('banner.missing', { n: missing });
       bannerType = 'warn';
     }
   }
@@ -393,19 +448,19 @@ const starSvg = () => {
 function updateFavPairBtn() {
   const active = isFavPair(state.from, state.to);
   el.favPairBtn.setAttribute('aria-pressed', String(active));
-  el.favPairBtn.setAttribute('aria-label', active
-    ? `Убрать пару ${state.from} → ${state.to} из избранного`
-    : `Добавить пару ${state.from} → ${state.to} в избранное`);
-  el.favPairBtn.title = active ? 'Убрать из избранных пар' : 'В избранные пары';
+  el.favPairBtn.setAttribute('aria-label', tr(active ? 'favpair.remove.aria' : 'favpair.add.aria', { from: state.from, to: state.to }));
+  el.favPairBtn.title = tr(active ? 'favpair.remove.title' : 'favpair.add.title');
 }
 
 function renderFavPairs() {
   const pairs = state.settings.favPairs;
   el.favPairsEmpty.hidden = pairs.length > 0;
   const frag = document.createDocumentFragment();
-  for (const { f, t } of pairs) {
+  for (const pair of pairs) {
+    const f = pair.f;
+    const to = pair.t;
     const a = BY_CODE.get(f);
-    const b = BY_CODE.get(t);
+    const b = BY_CODE.get(to);
     const row = document.createElement('div');
     row.className = 'pair-row';
 
@@ -413,8 +468,8 @@ function renderFavPairs() {
     apply.type = 'button';
     apply.className = 'pair-apply';
     apply.dataset.f = f;
-    apply.dataset.t = t;
-    apply.setAttribute('aria-label', `Выбрать пару ${a.ru} — ${b.ru}`);
+    apply.dataset.t = to;
+    apply.setAttribute('aria-label', tr('pair.apply.aria', { from: curName(a), to: curName(b) }));
 
     const flags = document.createElement('span');
     flags.className = 'pair-flags';
@@ -424,11 +479,11 @@ function renderFavPairs() {
     info.className = 'pair-info';
     const codes = document.createElement('span');
     codes.className = 'pair-codes';
-    codes.textContent = `${f} → ${t}`;
+    codes.textContent = `${f} → ${to}`;
     const rate = document.createElement('span');
     rate.className = 'pair-rate';
-    const r = state.cache ? pairRate(f, t, state.cache.rates) : null;
-    rate.textContent = r !== null ? `1 ${f} = ${formatRate(r)} ${t}` : 'курс пока недоступен';
+    const r = state.cache ? pairRate(f, to, state.cache.rates) : null;
+    rate.textContent = r !== null ? `1 ${f} = ${formatRate(r, loc())} ${to}` : tr('pair.rateUnavailable');
     info.append(codes, rate);
     apply.append(flags, info);
 
@@ -436,8 +491,8 @@ function renderFavPairs() {
     remove.type = 'button';
     remove.className = 'pair-star';
     remove.dataset.removeF = f;
-    remove.dataset.removeT = t;
-    remove.setAttribute('aria-label', `Убрать пару ${f} → ${t} из избранного`);
+    remove.dataset.removeT = to;
+    remove.setAttribute('aria-label', tr('favpair.remove.aria', { from: f, to }));
     remove.append(starSvg());
 
     row.append(apply, remove);
@@ -457,7 +512,7 @@ function renderPopularPairs() {
     btn.className = 'pair-chip';
     btn.dataset.f = f;
     btn.dataset.t = t;
-    btn.setAttribute('aria-label', `Пара ${a.ru} — ${b.ru}`);
+    btn.setAttribute('aria-label', tr('pair.aria', { from: curName(a), to: curName(b) }));
     const arrow = document.createElement('span');
     arrow.className = 'arrow';
     arrow.textContent = '→';
@@ -474,14 +529,14 @@ function toggleFavPair() {
   const i = favPairs.findIndex((p) => p.f === state.from && p.t === state.to);
   if (i !== -1) {
     favPairs.splice(i, 1);
-    showToast('Пара удалена из избранного');
+    showToast(tr('favpair.removed'));
   } else {
     if (favPairs.length >= 12) {
-      showToast('Достигнут лимит: 12 избранных пар');
+      showToast(tr('favpair.limit'));
       return;
     }
     favPairs.push({ f: state.from, t: state.to });
-    showToast('Пара добавлена в избранное');
+    showToast(tr('favpair.added'));
   }
   scheduleSave();
   renderFavPairs();
@@ -553,10 +608,10 @@ function renderHistory() {
     btn.dataset.index = String(index);
     const main = document.createElement('span');
     main.className = 'h-main';
-    main.textContent = `${formatMoney(h.a, 0, 8)} ${h.f} → ${formatResult(h.r)} ${h.t}`;
+    main.textContent = `${formatMoney(h.a, 0, 8, loc())} ${h.f} → ${formatResult(h.r, loc())} ${h.t}`;
     const time = document.createElement('span');
     time.className = 'h-time';
-    time.textContent = formatHistoryTime(h.at);
+    time.textContent = formatHistoryTime(h.at, Date.now(), loc(), state.lang);
     btn.append(main, time);
     li.append(btn);
     frag.append(li);
@@ -588,7 +643,7 @@ function clearHistory() {
   state.history = [];
   writeJSON(KEYS.history, state.history);
   renderHistory();
-  showToast('История очищена');
+  showToast(tr('history.cleared'));
 }
 
 // ---------- Выбор валюты ----------
@@ -617,7 +672,7 @@ function buildCurrencyRow(c, { fav, selected, available }) {
   pick.className = 'cur-pick';
   pick.dataset.pick = c.code;
   pick.disabled = !available;
-  if (!available) pick.title = 'Курс этой валюты сейчас недоступен';
+  if (!available) pick.title = tr('pick.rateUnavailable.title');
 
   const f = flagImg(c.flag);
   f.loading = 'eager';
@@ -628,7 +683,8 @@ function buildCurrencyRow(c, { fav, selected, available }) {
   code.textContent = c.code;
   const name = document.createElement('span');
   name.className = 'cur-pick-name';
-  name.textContent = available ? c.ru : `${c.ru} · нет курса`;
+  const label = curName(c);
+  name.textContent = available ? label : `${label} · ${tr('picker.noRate')}`;
   text.append(code, name);
   pick.append(f, text);
 
@@ -656,8 +712,8 @@ function buildCurrencyRow(c, { fav, selected, available }) {
   star.className = 'cur-star';
   star.dataset.star = c.code;
   star.setAttribute('aria-pressed', String(fav));
-  star.setAttribute('aria-label', fav ? `Убрать ${c.ru} из избранных валют` : `Добавить ${c.ru} в избранные валюты`);
-  star.title = fav ? 'Убрать из избранных' : 'В избранные валюты';
+  star.setAttribute('aria-label', tr(fav ? 'star.remove.aria' : 'star.add.aria', { name: label }));
+  star.title = tr(fav ? 'star.remove.title' : 'star.add.title');
   star.append(starSvg());
 
   row.append(pick, star);
@@ -692,8 +748,8 @@ function renderPicker() {
     state.pickerGroups.push(group);
   };
 
-  addGroup('Избранные', favs);
-  addGroup(favs.length ? 'Все валюты' : 'Валюты', others);
+  addGroup(tr('picker.group.fav'), favs);
+  addGroup(tr(favs.length ? 'picker.group.all' : 'picker.group.only'), others);
   el.pickerList.replaceChildren(frag);
 }
 
@@ -758,10 +814,8 @@ function showToast(message) {
 function resetCopyButton() {
   if (state.timers.copy) { clearTimeout(state.timers.copy); state.timers.copy = null; }
   state.copiedText = '';
-  if (el.copyBtn.classList.contains('is-copied')) {
-    el.copyBtn.classList.remove('is-copied');
-    el.copyLabel.textContent = 'Копировать';
-  }
+  el.copyBtn.classList.remove('is-copied');
+  el.copyLabel.textContent = tr('copy.label');
 }
 
 async function copyText(text) {
@@ -788,21 +842,21 @@ async function copyText(text) {
 async function copyResult() {
   const result = computeResult();
   if (result === null) return;
-  const text = toPlainNumber(formatResult(result));
+  const text = toPlainNumber(formatResult(result, loc()));
   const ok = await copyText(text);
-  if (!ok) { showToast('Не удалось скопировать'); return; }
+  if (!ok) { showToast(tr('copy.failed')); return; }
   recordHistory();
   state.copiedText = text;
   el.copyBtn.classList.add('is-copied');
-  el.copyLabel.textContent = 'Скопировано';
+  el.copyLabel.textContent = tr('copy.copied');
   if (state.timers.copy) clearTimeout(state.timers.copy);
   state.timers.copy = setTimeout(() => {
     state.timers.copy = null;
     state.copiedText = '';
     el.copyBtn.classList.remove('is-copied');
-    el.copyLabel.textContent = 'Копировать';
+    el.copyLabel.textContent = tr('copy.label');
   }, 1500);
-  showToast(`Скопировано: ${text}`);
+  showToast(tr('copy.done', { text }));
 }
 
 // ---------- Курсы ----------
@@ -812,7 +866,7 @@ async function refresh({ manual = false } = {}) {
   if (navigator.onLine === false) {
     state.lastError = 'offline';
     renderStatus();
-    if (manual) showToast('Нет подключения к интернету');
+    if (manual) showToast(tr('offline.toast'));
     return;
   }
   state.loading = true;
@@ -834,10 +888,10 @@ async function refresh({ manual = false } = {}) {
     renderFavPairs();
     if (manual) {
       const missing = missingCount();
-      showToast(missing > 0 ? 'Курсы обновлены, но часть валют недоступна' : 'Курсы обновлены');
+      showToast(tr(missing > 0 ? 'refresh.donePartial' : 'refresh.done'));
     }
   } else if (manual) {
-    showToast(state.lastError === 'offline' ? 'Нет подключения к интернету' : 'Не удалось обновить курсы');
+    showToast(tr(state.lastError === 'offline' ? 'offline.toast' : 'refresh.failed'));
   }
   renderStatus();
 }
@@ -876,7 +930,7 @@ function setupInstallPrompt() {
   window.addEventListener('appinstalled', () => {
     state.deferredPrompt = null;
     el.installBtn.hidden = true;
-    showToast('Valuta установлена');
+    showToast(tr('installed.toast'));
   });
   if (window.matchMedia('(display-mode: standalone)').matches) el.installBtn.hidden = true;
 }
@@ -955,6 +1009,12 @@ function bindEvents() {
   el.refreshBtn.addEventListener('click', () => refresh({ manual: true }));
   el.themeBtn.addEventListener('click', toggleTheme);
 
+  // Язык интерфейса: RU / EN
+  el.langSwitch.addEventListener('click', (e) => {
+    const btn = e.target.closest('.lang-btn');
+    if (btn) setLanguage(btn.dataset.lang);
+  });
+
   el.quick.addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');
     if (!chip) return;
@@ -988,7 +1048,7 @@ function bindEvents() {
       scheduleSave();
       renderFavPairs();
       updateFavPairBtn();
-      showToast('Пара удалена из избранного');
+      showToast(tr('favpair.removed'));
       return;
     }
     const apply = e.target.closest('.pair-apply');
@@ -1057,13 +1117,14 @@ function cacheElements() {
     'amount', 'amountError', 'fromHint', 'clearBtn', 'fromBtn', 'toBtn', 'fromFlag', 'toFlag',
     'fromCode', 'toCode', 'fromName', 'toName', 'swapBtn', 'copyBtn', 'copyLabel', 'result', 'resultNote',
     'toHint', 'rateLine', 'rateSub', 'favPairBtn', 'banner', 'updatedAt', 'statusSource', 'statusDot',
-    'refreshBtn', 'themeBtn', 'installBtn', 'toast', 'updateBar', 'updateBtn',
+    'refreshBtn', 'themeBtn', 'installBtn', 'toast', 'updateBar', 'updateBtn', 'langSwitch',
     'tabPairs', 'tabHistory', 'tabs', 'panelPairs', 'panelHistory', 'favPairs', 'favPairsEmpty',
     'popularPairs', 'historyList', 'historyEmpty', 'clearHistory', 'histCount',
     'picker', 'pickerClose', 'pickerSearch', 'searchClear', 'pickerList', 'pickerEmpty',
   ];
   for (const id of ids) el[id] = $(id);
   el.dot = el.statusDot;
+  el.langBtns = [...el.langSwitch.querySelectorAll('.lang-btn')];
   el.tabs = document.querySelector('.tabs');
   el.quick = document.querySelector('.quick');
   el.quickChips = [...document.querySelectorAll('.quick .chip')];
@@ -1081,10 +1142,13 @@ function setupStatusTicker() {
 function init() {
   cacheElements();
   state.settings = loadSettings();
+  state.lang = state.settings.lang;
   state.from = state.settings.from;
   state.to = state.settings.to;
   state.history = loadHistory();
 
+  updateLangSwitch();
+  applyStaticTranslations();
   applyTheme(state.settings.theme || document.documentElement.dataset.theme || 'light');
 
   const cached = readJSON(KEYS.rates);
