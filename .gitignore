@@ -1,0 +1,19 @@
+# Зависимости и результаты сборки
+node_modules/
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+android/build-release.log
+src-tauri/target/
+src-tauri/gen/
+dist/
+
+# Ключи подписи Android (локальные секреты)
+android/keystore/
+android/keystore.properties
+
+# Временные файлы тестов
+tests/e2e-out.txt
+*.log

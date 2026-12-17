@@ -1,0 +1,12 @@
+{
+  "appId": "app.valuta.converter",
+  "appName": "Valuta",
+  "webDir": "app",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#F2F4F0",
+    "allowMixedContent": false
+  }
+}
